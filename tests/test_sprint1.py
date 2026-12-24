@@ -48,7 +48,7 @@ def test_reset(sandbox):
     assert matches(1)
     with db.engine.connect() as con:
         assert con.exec_driver_sql("PRAGMA journal_mode").scalar() == "wal"
-        assert len(inspect(con).get_table_names()) == 13
+        assert len(inspect(con).get_table_names()) == 14 and "alerts" in inspect(con).get_table_names()
     (sandbox / "keep").touch()
     (sandbox / "quarantine" / "item").touch()
     safety.reset_lab()

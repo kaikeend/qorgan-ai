@@ -223,3 +223,13 @@ class TransferReceipt(Base):
     client_ip: Mapped[str]
     is_control_doc: Mapped[bool]
     control_sha256: Mapped[str | None]
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    id: Mapped[PK]
+    incident_id: Mapped[IncidentId] = mapped_column(unique=True)
+    rule: Mapped[str]
+    status: Mapped[str]
+    event_ids: Mapped[list]
+    created_at: Mapped[Created]
