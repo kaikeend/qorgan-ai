@@ -18,6 +18,8 @@ from backend.app.models.tables import (
     QuarantineItem, Verdict,
 )
 from backend.app.websocket.events import publish
+from monitoring.processes import Processes
+from monitoring.network import Network
 from monitoring.event_logs import EventLogs, CHANNELS
 from response.approval import decide, request_restore
 
@@ -47,8 +49,11 @@ def health():
 @router.get("/dashboard")
 def dashboard():
     with Session(db.engine) as s:
-        return {t.__tablename__: s.scalar(select(func.count()).select_from(t))
+        counts = {t.__tablename__: s.scalar(select(func.count()).select_from(t))
                 for t in (Device, Incident, Investigation, Alert, Action, QuarantineItem)}
+        counts["pending"] = s.scalar(select(func.count()).select_from(Action).filter_by(status="pending"))
+        counts["attacks"] = s.scalar(select(func.count()).select_from(Incident).filter_by(verdict="attack"))
+        return counts
 
 
 @router.get("/devices")
@@ -97,8 +102,8 @@ def alert(body: AlertIn):
 
 
 @router.post("/incidents/{id}/investigate")
-async def launch(id: int):
-    return await investigate(id, callback=publish)
+async def launch(id: int, repeat: bool = False):
+    return await investigate(id, callback=publish, repeat=repeat)
 
 
 @router.get("/investigations/{id}")
@@ -171,14 +176,17 @@ def audit():
 def settings():
     config = Settings.load()
     return dict(model=config.model, timeout=config.timeout, budget=config.budget,
-                enabled=config.enabled, provider=config.provider, llm_status=config.status,
+                enabled=config.enabled, provider=config.provider, llm_status="unchecked" if config.key and config.enabled else config.status,
                 **{config.provider: config.status})
 
 
 @router.get("/diagnostics")
 def diagnostics():
-    return {ch: {k: v for k, v in EventLogs(LOCAL).collect(ch).items() if k != "data"}
-            for ch in CHANNELS}
+    sources = {ch: EventLogs(LOCAL).collect(ch) for ch in CHANNELS}
+    sources["processes"] = Processes(LOCAL).collect(1, tree=True)
+    sources["network"] = Network(LOCAL).collect(1)
+    return {name: {k: v for k, v in entry.items() if k != "data"}
+            for name, entry in sources.items()}
 
 
 @router.post("/llm/test")

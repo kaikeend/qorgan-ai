@@ -23,10 +23,10 @@ LOG_DIR = db.ROOT / "logs"
 log_lock = threading.Lock()
 
 
-def begin(incident_id):
+def begin(incident_id, repeat=False):
     with Session(db.engine) as s, s.begin():
         claimed = s.execute(update(Incident).where(Incident.id == incident_id,
-            Incident.status == "new").values(status="investigating"))
+            Incident.status == ("completed" if repeat else "new")).values(status="investigating"))
         if not claimed.rowcount:
             raise ValueError("Incident missing or already investigated")
         job = Investigation(incident_id=incident_id, analysis_mode="local_rules", status="running")
@@ -197,5 +197,5 @@ class Run:
                     **{self.cfg.provider + "_status": self.client.status})
 
 
-async def investigate(incident_id, callback=None, client=None):
-    return await Run(begin(incident_id), callback, client).execute()
+async def investigate(incident_id, callback=None, client=None, repeat=False):
+    return await Run(begin(incident_id, repeat), callback, client).execute()

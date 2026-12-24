@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ws://127.0.0.1:8000 ws://localhost:8000; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<title>QORGAN AI — Autonomous SOC Analyst</title>
+<link rel="stylesheet" href="/styles.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<aside>
+<div class="brand"><svg viewBox="0 0 40 46" width="37" fill="none" aria-hidden="true"><path fill="#38bdf8" d="M20 1 38 8v14q-1 13-18 23Q3 35 2 22V8z"/><path fill="#0d121b" d="M20 6 33 11v10q0 10-13 18Q7 31 7 21V11z"/><path stroke="#38bdf8" stroke-width="3.6" d="M26 27a8 8 0 1 0-1 1m-4-6 9 10"/></svg>
+<div><strong>QORGAN <em>AI</em></strong><small>Autonomous SOC Analyst</small></div></div>
+<nav></nav>
+<footer>
+<div id="backend">Подключение…</div><div id="llm"></div>
+<button data-do="check">Проверить LLM API</button>
+</footer>
+</aside>
+<main><header></header><div id="work" role="status"></div><div id="page"></div></main>
+<div id="toast" role="alert" hidden></div>
+</body></html>
