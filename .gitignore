@@ -1,0 +1,11 @@
+.env
+.venv/
+data/
+logs/
+lab/workspace/*
+lab/quarantine/*
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+lab/policies/sources.json

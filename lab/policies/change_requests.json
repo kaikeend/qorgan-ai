@@ -1,0 +1,23 @@
+[
+  {
+    "action_type": "documents",
+    "target_scope": "docs/*.txt",
+    "expected_manifest_id": "baseline_v2",
+    "description": "Плановое обновление учебных документов",
+    "status": "template"
+  },
+  {
+    "action_type": "backup",
+    "target_scope": "127.0.0.1:18081",
+    "expected_manifest_id": null,
+    "description": "Копирование комплекта docs/",
+    "status": "template"
+  },
+  {
+    "action_type": "settings",
+    "target_scope": "config/edu_app.conf",
+    "expected_manifest_id": null,
+    "description": "audit_enabled=true\nsession_minutes=45\n",
+    "status": "template"
+  }
+]

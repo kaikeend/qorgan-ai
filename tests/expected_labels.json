@@ -1,0 +1,9 @@
+{
+  "scenario_1": "attack",
+  "scenario_2": "false_positive",
+  "scenario_3": "attack",
+  "scenario_4": "false_positive",
+  "scenario_5": "attack",
+  "scenario_6": "false_positive",
+  "scenario_7": "needs_review"
+}
