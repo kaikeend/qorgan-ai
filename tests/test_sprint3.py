@@ -31,6 +31,7 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "engine", db.make_engine(db.DB))
     monkeypatch.setattr(orchestrator, "LOG_DIR", tmp_path / "logs")
     monkeypatch.setattr(server, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setenv("LLM_PROVIDER", "deepseek")
     monkeypatch.setenv("DEEPSEEK_ENABLED", "false")
     monkeypatch.setenv("DEEPSEEK_API_KEY", "")
     seed()
@@ -264,3 +265,46 @@ def test_deadline_and_no_key(api, monkeypatch):
     data = run(api, 5)
     assert data["analysis_mode"] == "local_rules" and data["verdict"] == "needs_review"
     assert data["duration_ms"] < 1000
+
+
+def test_groq_privacy_and_connection(api, monkeypatch):
+    from types import SimpleNamespace
+    from ai_agent import deepseek_client
+
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_ENABLED", "true")
+    monkeypatch.setenv("GROQ_API_KEY", "mock-only")
+    calls = []
+
+    class Stub:
+        def __init__(self, **kwargs):
+            assert kwargs["base_url"] == "https://api.groq.com/openai/v1"
+            self.chat = self.completions = self
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def create(self, **kwargs):
+            calls.append(kwargs)
+            assert not ("tools" in kwargs and "response_format" in kwargs)
+            assert all(x not in str(kwargs["messages"]) for x in (
+                "mock-only", "edu_app.conf", "session_minutes", "127.0.0.1", "receiver_kind"))
+            if len(calls) == 1:
+                content = '{"ok":true}'
+            else:
+                content = json.dumps(dict(verdict="attack", severity="high", risk_score=85,
+                    summary="Изменение конфигурации.", explanation="Заявка отсутствует.",
+                    findings=[dict(description="Изменение", evidence_ids=["EV-005"])],
+                    benign_indicators=[], suspicious_indicators=[], missing_information=[],
+                    recommended_actions=[]))
+            message = SimpleNamespace(content=content, tool_calls=[])
+            return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+
+    monkeypatch.setattr(deepseek_client, "AsyncOpenAI", Stub)
+    assert api.post("/api/llm/test").json()["status"] == "connected"
+    report = run(api, 5)
+    assert report["analysis_mode"] == "groq" and report["llm_status"] == "connected"
+    assert len(calls) == 2

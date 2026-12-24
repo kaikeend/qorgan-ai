@@ -32,6 +32,20 @@ def sanitize(value, key=""):
     return value
 
 
+def groq_envelope(facts):
+    # Only send derived lab signals. Keep local paths, logs, identifiers and policy text private.
+    from ai_agent.fallback import analyze
+
+    signals = {}
+    for name, item in facts.items():
+        signals[name] = {"status": item["status"], "evidence_id": item["evidence_id"]}
+    decision, points = analyze(facts)
+    return json.dumps({"untrusted_evidence": {"sources": signals, "signals": points,
+                       "missing_information": decision["missing_information"],
+                       "evidence_ids": [item["evidence_ids"] for item in decision["findings"]]}},
+                      ensure_ascii=False)
+
+
 def envelope(facts, key):
     # System inventory stays local. Send only counts and collection status.
     payload = {}

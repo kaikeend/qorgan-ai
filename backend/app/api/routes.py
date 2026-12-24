@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ai_agent.deepseek_client import DeepSeek, Settings
+from ai_agent.deepseek_client import DeepSeek, LLMClient, Settings
 from ai_agent.orchestrator import investigate
 from ai_agent.prompts import sanitize
 from backend.app.api.lab import LOCAL, lab_lock
@@ -171,13 +171,25 @@ def audit():
 def settings():
     config = Settings.load()
     return dict(model=config.model, timeout=config.timeout, budget=config.budget,
-                enabled=config.enabled, deepseek=config.status)
+                enabled=config.enabled, provider=config.provider, llm_status=config.status,
+                **{config.provider: config.status})
 
 
 @router.get("/diagnostics")
 def diagnostics():
     return {ch: {k: v for k, v in EventLogs(LOCAL).collect(ch).items() if k != "data"}
             for ch in CHANNELS}
+
+
+@router.post("/llm/test")
+async def test_llm():
+    client = LLMClient()
+    return dict(provider=client.config.provider, model=client.config.model, **await client.test())
+
+
+@router.post("/groq/test")
+async def test_groq():
+    return await LLMClient(Settings.load("groq")).test()
 
 
 @router.post("/deepseek/test")

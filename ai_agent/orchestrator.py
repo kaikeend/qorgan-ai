@@ -7,7 +7,7 @@ from time import monotonic
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from ai_agent.deepseek_client import DeepSeek
+from ai_agent.deepseek_client import DeepSeek, LLMClient, Settings
 from ai_agent.evidence_validator import validate_evidence
 from ai_agent.fallback import analyze
 from ai_agent.prompts import sanitize
@@ -38,7 +38,10 @@ def begin(incident_id):
 class Run:
     def __init__(self, job_id, callback=None, client=None):
         self.start = monotonic()
-        self.client = client or DeepSeek()
+        if client is None:
+            config = Settings.load()
+            client = DeepSeek(config) if config.provider == "deepseek" else LLMClient(config)
+        self.client = client
         self.cfg = self.client.config
         self.deadline = self.start + min(50, self.cfg.budget)
         self.job_id = job_id
@@ -67,7 +70,7 @@ class Run:
             record = dict(row, schema_version=1, incident_id=self.incident, step_id=step.id,
                           timestamp=row["timestamp"].isoformat(), host_id=self.host,
                           analysis_mode=self.mode,
-                          model_name=self.cfg.model if self.mode == "deepseek" else None)
+                          model_name=self.cfg.model if self.mode == self.cfg.provider else None)
         record = {k: sanitize(v, self.cfg.key) for k, v in record.items()}
         with log_lock:
             path = safe_resolve_lab_path("traces.jsonl", LOG_DIR)
@@ -135,7 +138,7 @@ class Run:
         decision = local
         if collected and self.cfg.enabled and self.cfg.key.strip() and self.remaining() > 5:
             start = monotonic()
-            self.mode = "deepseek"
+            self.mode = self.cfg.provider
             try:
                 # Only this task owns finalization. A late model task has no DB write path.
                 pending = asyncio.create_task(self.client.analyze(facts, self.remaining, self.invoke))
@@ -156,11 +159,11 @@ class Run:
                 self.client.status = "unavailable"
                 error = self.client.reason or type(exc).__name__
             self.llm_ms = round((monotonic() - start)*1000)
-            await self.step("deepseek", self.client.status, self.llm_ms, error=error, actor="model")
+            await self.step(self.cfg.provider, self.client.status, self.llm_ms, error=error, actor="model")
             if error:
                 self.mode = "local_rules"
         else:
-            await self.step("deepseek", self.client.status, 0, actor="model")
+            await self.step(self.cfg.provider, self.client.status, 0, actor="model")
         refs = sorted({eid for f in decision["findings"] for eid in f["evidence_ids"]})
         await self.step("validate_evidence", "validated" if refs else "insufficient", 0,
                         refs, actor="validator")
@@ -169,7 +172,7 @@ class Run:
             claimed = s.execute(update(Investigation).where(Investigation.id == self.job_id,
                 Investigation.status == "running").values(status="completed", finished_at=now(),
                     total_ms=total, analysis_mode=self.mode, llm_ms=self.llm_ms,
-                    model_name=self.cfg.model if self.mode == "deepseek" else None))
+                    model_name=self.cfg.model if self.mode == self.cfg.provider else None))
             if not claimed.rowcount:
                 raise ValueError("Already finalized")
             incident = s.get(Incident, self.incident)
@@ -190,7 +193,8 @@ class Run:
         await self.step("finalize", "completed", total, refs, actor=self.mode)
         return dict(decision, investigation_id=self.job_id, incident_id=self.incident,
                     analysis_mode=self.mode, risk_breakdown=points, duration_ms=total,
-                    deepseek_status=self.client.status)
+                    provider=self.cfg.provider, llm_status=self.client.status,
+                    **{self.cfg.provider + "_status": self.client.status})
 
 
 async def investigate(incident_id, callback=None, client=None):
