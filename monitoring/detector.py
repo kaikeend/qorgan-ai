@@ -103,6 +103,8 @@ class Detector:
         files = [e for e in files if e.file_path.casefold() != CONFIG]
         if len({e.file_path.casefold() for e in files}) >= self.threshold:
             return "mass_change", files
+        if event.metadata_json.get("manifest_status") == "unavailable":
+            return "integrity_unavailable", files
         if event.metadata_json.get("matches") is False:
             return "file_integrity", [e for e in files if e.metadata_json.get("matches") is False]
         return None, []
